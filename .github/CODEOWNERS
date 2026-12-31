@@ -1,0 +1,11 @@
+# Default owners for everything in this repository.
+* @sashasmith-syber
+
+# Security-sensitive paths always require owner review.
+/server/ @sashasmith-syber
+/src/apiKeyPool.ts @sashasmith-syber
+/src/atlasClient.ts @sashasmith-syber
+/LICENSE.md @sashasmith-syber
+/SECURITY.md @sashasmith-syber
+/SECURITY-AGENT.md @sashasmith-syber
+/.github/workflows/ @sashasmith-syber

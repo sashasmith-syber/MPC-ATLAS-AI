@@ -129,7 +129,7 @@ export function validatePacket(p: unknown): ProtosPacket {
 
   // Required fields present + correct type
   if (typeof packet.source !== 'string') throw new PacketValidationError('source', 'required field "source" must be a string');
-  if (typeof packet.action !== 'string') throw new PacketValidationError('action', 'required field "action" must be a string");
+  if (typeof packet.action !== 'string') throw new PacketValidationError('action', 'required field "action" must be a string');
   if (!('data' in packet)) throw new PacketValidationError('data', 'required field "data" is missing');
 
   // Optional fields type-checked when present

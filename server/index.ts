@@ -31,7 +31,7 @@ export interface ServerOptions {
   host?: string;
   env?: NodeJS.ProcessEnv;
   /** Inject a mock provider in tests; defaults to the real Gemini adapter. */
-  provider?: ConstructorParameters<typeof makeEnforceHandler>[0]['provider'];
+  provider?: Parameters<typeof makeEnforceHandler>[0]['provider'];
   sanctuaryPath?: string;
 }
 
