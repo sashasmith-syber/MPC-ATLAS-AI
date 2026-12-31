@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reporting a security vulnerability
+    url: /sashasmith-syber/MPC-ATLAS-AI/security/advisories/new
+    about: Please use private vulnerability reporting instead of a public issue — see SECURITY.md
+  - name: Project documentation
+    url: /sashasmith-syber/MPC-ATLAS-AI#documentation
+    about: Read the docs (LICENSE, SECURITY, AI-POLICY, AGENTS) before opening an issue

@@ -1,12 +1,16 @@
 {
   "name": "akai-atlas---mpc-mentor",
+  "version": "0.1.0",
   "private": true,
-  "version": "0.0.0",
+  "description": "AI-powered mentor for Akai MPC music production (React + Vite + Gemini, with hardened enforcement backend)",
+  "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@google/genai": "1.52.0",

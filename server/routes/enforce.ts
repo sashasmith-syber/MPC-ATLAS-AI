@@ -126,7 +126,7 @@ export function makeEnforceHandler(deps: EnforceDeps) {
         return send(400, err(requestId, 'INVALID_PACKET', 'Unknown action.'));
       }
       const authz = authorize(session, action);
-      if (!authz.allowed) {
+      if (authz.allowed === false) {
         deps.audit({ ts: Date.now(), requestId, action, sessionHandle: handle, outcome: 'deny', stage: 'authz', detail: authz.reason });
         return send(403, err(requestId, 'FORBIDDEN_ACTION', 'This action is not permitted for your session.'));
       }

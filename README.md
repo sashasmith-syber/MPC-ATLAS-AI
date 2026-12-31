@@ -1,41 +1,150 @@
 <div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+
+# Akai Atlas – MPC Mentor
+
+**AI-powered mentor for Akai MPC music production.**
+
+> Your personal digital sensei for the Akai MPC ecosystem: sampling, sequencing,
+> sound design, mixing, music theory, and personalized iterative lessons —
+> powered by Google Gemini.
+
 </div>
 
-# Run and deploy your AI Studio app
+## About
 
-This contains everything you need to run your app locally.
+Akai Atlas is a React + TypeScript single-page app with an optional hardened
+Node.js enforcement backend. It provides:
 
-View your app in AI Studio: https://ai.studio/apps/drive/11dry3WW-QpY_YiUsd0jEuZXTlgfW-z3l
+- **Conversational MPC mentoring** across all modern MPC hardware and MPC 2.x
+  software (sampling/chopping, warping, keygroups, sequencing, Song Mode,
+  effects, mixing, MIDI connectivity, troubleshooting).
+- **Creative modules** — chord progression and drum pattern generation,
+  bassline ideation, sound-design "prescriptions", adaptive lesson paths.
+- **Hardened AI client** — API-key rotation with cooldown/quarantine, retries
+  with failover, prompt-injection filtering, rate limiting, secret redaction.
+- **Enforcement backend (`server/`)** — loopback-only development server with
+  session issuance, a Sanctuary policy engine (`config/protos_sanctuary.json`),
+  audit logging, and a fail-closed production mode.
 
-## Run Locally
+## Documentation
 
-**Prerequisites:**  Node.js
+| Document | Purpose |
+| -------- | ------- |
+| [LICENSE.md](LICENSE.md) | Proprietary commercial license (incl. music copyright terms) |
+| [SECURITY.md](SECURITY.md) | Vulnerability reporting & security architecture |
+| [SECURITY-AGENT.md](SECURITY-AGENT.md) | Mandatory security rules for AI coding agents |
+| [AI-POLICY.md](AI-POLICY.md) | AI usage, data handling & transparency policy (model card) |
+| [NOTICE.md](NOTICE.md) | Third-party attributions & trademarks |
+| [AGENTS.md](AGENTS.md) | Instructions for AI agents working on this repo |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guidelines |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
 
+## Quick start
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+**Prerequisites:** Node.js 20+ (developed on Node 22)
 
-## Security Hardening: API Key Rotation (v2)
+```bash
+npm install
+cp .env.example .env.local   # then fill in your Gemini API key(s)
+npm run dev                  # Vite dev server on http://localhost:3000
+```
 
-Akai Atlas now uses a hardened key-management layer (`src/apiKeyPool.ts` + `src/atlasClient.ts`):
+Set `GEMINI_API_KEY` (and optionally `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`
+for the rotation pool) in `.env.local`.
 
-- **Round-robin rotation** — every request pulls the next key from the pool; no single key absorbs all traffic.
-- **Automatic cooldown** — keys hitting 429/quota errors are parked with exponential backoff (30s → 15min cap); invalid keys are permanently quarantined for the session.
-- **Retry with failover** — up to 3 retries per request, each attempt rotating to a fresh key, with jittered exponential backoff and a hard 45s deadline per attempt.
-- **Runtime injection (recommended)** — serve keys from your web server via `window.__ATLAS_KEYS__` (or pre-obfuscated `__ATLAS_KEYS_OBF__`) in a small script tag so they are never baked into the bundle:
+### Other commands
+
+```bash
+npm run typecheck   # TypeScript check (tsc --noEmit)
+npm test            # Vitest suite
+npm run build       # Production build to dist/
+npm run preview     # Preview the production build
+```
+
+### Enforcement backend (optional)
+
+```bash
+# Development: loopback-only (127.0.0.1), no provider secrets leave the process
+npx tsx server/index.ts
+
+# Production: fails closed unless ATLAS_AUTH_MODE=external and a Sanctuary
+# policy is readable. See server/index.ts and SECURITY.md.
+```
+
+## Configuration
+
+All settings are environment variables — see [.env.example](.env.example):
+
+| Variable | Purpose |
+| -------- | ------- |
+| `GEMINI_API_KEY` (+ `_2`, `_3`) | Gemini API keys for the rotation pool |
+| `ATLAS_ENV` | `development` (default) or `production` |
+| `ATLAS_AUTH_MODE` | Must be `external` in production (fail-closed) |
+| `ATLAS_HOST` / `ATLAS_PORT` | Backend bind address/port (loopback in dev) |
+| `ATLAS_ALLOWED_ORIGIN` | CORS allowlist for the backend |
+| `ATLAS_POLICY_DIR` / `ATLAS_SANCTUARY_POLICY` | Sanctuary policy location |
+
+## Security hardening
+
+- **Key management** (`src/apiKeyPool.ts`): round-robin rotation, exponential
+  cooldown on 429/quota errors (30s → 15min cap), permanent session quarantine
+  for invalid keys.
+- **Resilient requests** (`src/atlasClient.ts`): up to 3 retries rotating to a
+  fresh key, jittered backoff, 45s per-attempt deadline.
+- **Runtime key injection (recommended for production):** serve keys via
+  `window.__ATLAS_KEYS__` so they are never baked into the bundle:
   ```html
   <script>window.__ATLAS_KEYS__ = ["<from-secret-store>"];</script>
   ```
-- **Session stash UI** — if no keys are pooled, the app shows a secure prompt; keys are kept only in `sessionStorage` (obfuscated) and die with the tab.
-- **Secret redaction** — raw keys are scrubbed from all console logs, error messages, and model output (`redactSecrets`).
-- **Input/output filtering** — prompt-injection patterns are blocked client-side; inputs capped at 8k chars; outputs capped at 2,048 tokens; audio uploads restricted to an allowlisted MIME set (≤10MB).
-- **Client-side rate limiting** — token bucket (burst 3, ~1 req/2s sustained).
+- **Filtering & limits:** prompt-injection blocking, 8k-char input cap,
+  2,048-token output cap, audio MIME allowlist (≤10MB), token-bucket rate
+  limiting (burst 3, ~1 req/2s sustained).
+- **Redaction:** raw keys are scrubbed from console logs and error messages.
+- **Fail-closed backend:** production startup requires external auth and a
+  readable Sanctuary policy; the dev server binds to loopback only.
 
-> ⚠️ Note: any key shipped to a browser can be extracted by determined users. For production-grade protection, prefer a thin server proxy that injects keys at runtime (and ideally restricts each Google Cloud key by HTTP referrer).
+> ⚠️ Any key shipped to a browser can be extracted by determined users. For
+> production, prefer a thin server proxy that injects keys at runtime and
+> restrict Google Cloud keys by HTTP referrer.
 
-### Build layout
-Vite now emits three cacheable chunks: `index` (app), `react`, and `genai` — resolving the previous >500 kB single-bundle warning.
+## Project layout
+
+```
+index.tsx               # App entry & UI (React)
+src/atlasClient.ts      # Hardened Gemini client (rotation, retries, filters)
+src/apiKeyPool.ts       # Key pool, cooldown/quarantine, redaction
+server/                 # Enforcement backend (auth, Sanctuary policy, audit)
+  auth/                 #   Session issuance & authorization
+  protos/               #   Sanctuary policy engine & packet contracts
+  routes/enforce.ts     #   /api/enforce pipeline
+  providers/gemini.ts   #   Server-side provider adapter
+shared/contracts/       # Shared protocol contracts
+config/protos_sanctuary.json  # Sanctuary policy configuration
+tests/                  # Test fixtures & suites
+.github/                # CI workflows, templates, CODEOWNERS, Dependabot
+```
+
+## License & legal
+
+This project is **proprietary / commercially licensed** — it is not open
+source. See [LICENSE.md](LICENSE.md) for application-code terms, music
+copyright responsibilities, and AI-output terms. Third-party attributions are
+in [NOTICE.md](NOTICE.md).
+
+Akai and MPC are trademarks of their respective owners; this is an independent
+project with no affiliation to Akai.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). AI-assisted contributions must follow
+[AGENTS.md](AGENTS.md) and [SECURITY-AGENT.md](SECURITY-AGENT.md).
+
+## Code of Conduct
+
+By participating, you agree to abide by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Security
+
+Found a vulnerability? Please **do not open a public issue** — follow
+[SECURITY.md](SECURITY.md).
