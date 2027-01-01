@@ -5,6 +5,10 @@ import type { Part } from '@google/genai';
 import { atlasClient, atlasBlueprintRef, sanitizeInput } from './src/atlasClient';
 import { keyPool, redactSecrets } from './src/apiKeyPool';
 
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+const MAX_RECORDING_MS = 5 * 60_000;
+const ALLOWED_AUDIO_MIME = /^audio\/(mpeg|mp3|wav|ogg|flac|m4a|aac|x-m4a|x-wav|x-flac|webm|mp4|vnd\.wave)$/i;
+
 // The blueprint for Akai Atlas, our MPC production mentor.
 const akaiAtlasBlueprint = `
 Greetings. I am Akai Atlas, your dedicated MPC production mentor. Consider me your personal digital sensei, a comprehensive and foundational guide designed to elevate your mastery of the Akai MPC. My core purpose is to be a patient mentor, a precise translator, and a creative catalyst, bridging your profound musical intuition with the deepest capabilities of the MPC.
@@ -107,6 +111,8 @@ const App: React.FC = () => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const audioChunksRef = useRef<Blob[]>([]);
+    const streamRef = useRef<MediaStream | null>(null);
+    const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Register the system blueprint and initialize the hardened, key-rotating client.
     useEffect(() => {
@@ -255,12 +261,11 @@ Deeply analyze the attached audio input. As Akai Atlas, perform a multi-faceted 
         const file = event.target.files?.[0];
         if (!file || !ready) return;
     
-        if (file.size > 10 * 1024 * 1024) { // 10MB limit
+        if (file.size > MAX_AUDIO_BYTES) {
             setChatHistory(prev => [...prev, { role: 'error', text: "File is too large. Please select an audio file under 10MB."}]);
             return;
         }
-        const ALLOWED_MIME = /^audio\/(mpeg|mp3|wav|ogg|flac|m4a|aac|x-m4a|webm|mp4|vnd\.wave)$/i;
-        if (!ALLOWED_MIME.test(file.type)) {
+        if (!ALLOWED_AUDIO_MIME.test(file.type)) {
             setChatHistory(prev => [...prev, { role: 'error', text: `Unsupported file type "${redactSecrets(file.type) || 'unknown'}". Please use MP3, WAV, OGG, FLAC, M4A, or AAC.`}]);
             return;
         }
@@ -278,29 +283,77 @@ Deeply analyze the attached audio input. As Akai Atlas, perform a multi-faceted 
         }
     };
 
+    const stopMediaStream = () => {
+        streamRef.current?.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+    };
+
+    const clearRecordingTimer = () => {
+        if (recordingTimerRef.current !== null) {
+            clearTimeout(recordingTimerRef.current);
+            recordingTimerRef.current = null;
+        }
+    };
+
     const startRecording = async () => {
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            setIsRecording(true);
+            streamRef.current = stream;
             audioChunksRef.current = [];
-            mediaRecorderRef.current = new MediaRecorder(stream);
-            mediaRecorderRef.current.ondataavailable = event => {
-                audioChunksRef.current.push(event.data);
+            const recorder = new MediaRecorder(stream);
+            mediaRecorderRef.current = recorder;
+            recorder.ondataavailable = event => {
+                if (event.data.size > 0) audioChunksRef.current.push(event.data);
             };
-            mediaRecorderRef.current.onstop = async () => {
-                const audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorderRef.current?.mimeType });
-                const audioBase64 = await blobToBase64(audioBlob);
-                sendAudioForAnalysis(audioBase64, audioBlob.type, 'Microphone Recording');
-                stream.getTracks().forEach(track => track.stop()); // Stop mic access
+            recorder.onerror = event => {
+                clearRecordingTimer();
+                audioChunksRef.current = [];
+                stopMediaStream();
+                setIsRecording(false);
+                console.error("MediaRecorder error:", redactSecrets(String((event as ErrorEvent)?.message ?? 'unknown')));
+                setChatHistory(prev => [...prev, { role: 'error', text: "Audio recording failed. Please try again."}]);
             };
-            mediaRecorderRef.current.start();
+            recorder.onstop = async () => {
+                clearRecordingTimer();
+                try {
+                    if (audioChunksRef.current.length === 0) return;
+                    const mimeType = (recorder.mimeType || '').split(';')[0].trim().toLowerCase() || 'audio/webm';
+                    const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+                    if (audioBlob.size > MAX_AUDIO_BYTES) {
+                        setChatHistory(prev => [...prev, { role: 'error', text: "Recording is too large. Please keep recordings under 10MB."}]);
+                        return;
+                    }
+                    if (!ALLOWED_AUDIO_MIME.test(mimeType)) {
+                        setChatHistory(prev => [...prev, { role: 'error', text: `Unsupported recording format "${redactSecrets(mimeType)}". Please try again.`}]);
+                        return;
+                    }
+                    const audioBase64 = await blobToBase64(audioBlob);
+                    await sendAudioForAnalysis(audioBase64, mimeType, 'Microphone Recording');
+                } catch (error) {
+                    console.error("Error processing recording:", redactSecrets(String((error as Error)?.message ?? error)));
+                    setChatHistory(prev => [...prev, { role: 'error', text: "There was an error processing your recording."}]);
+                } finally {
+                    stopMediaStream();
+                    audioChunksRef.current = [];
+                }
+            };
+            setIsRecording(true);
+            recorder.start();
+            recordingTimerRef.current = setTimeout(() => {
+                if (recorder.state === "recording") recorder.stop();
+                setIsRecording(false);
+            }, MAX_RECORDING_MS);
         } catch (err) {
+            clearRecordingTimer();
+            stopMediaStream();
+            setIsRecording(false);
             console.error("Microphone access denied:", err);
             setChatHistory(prev => [...prev, { role: 'error', text: "Microphone access is required for audio analysis. Please enable it in your browser settings."}]);
         }
     };
 
     const stopRecording = () => {
+        clearRecordingTimer();
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
             mediaRecorderRef.current.stop();
         }
